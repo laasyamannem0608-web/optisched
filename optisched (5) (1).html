@@ -1,0 +1,1877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>OptiSched — ML-Based Smart Event Scheduling</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg: #06090f;
+  --bg2: #0d1220;
+  --bg3: #121929;
+  --surface: #1a2235;
+  --surface2: #212d42;
+  --accent: #00e5a0;
+  --accent2: #00b87a;
+  --accent-dim: rgba(0,229,160,0.12);
+  --accent-glow: rgba(0,229,160,0.25);
+  --blue: #3b8ce8;
+  --blue-dim: rgba(59,140,232,0.15);
+  --amber: #f59e0b;
+  --amber-dim: rgba(245,158,11,0.15);
+  --red: #ef4444;
+  --red-dim: rgba(239,68,68,0.15);
+  --purple: #a78bfa;
+  --purple-dim: rgba(167,139,250,0.15);
+  --text: #e8edf8;
+  --text2: #8b96b0;
+  --text3: #4d5a75;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-sm: 8px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+h1,h2,h3,h4,h5 { font-family: 'Syne', sans-serif; }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+
+/* ── Noise overlay ── */
+body::before {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  opacity: 0.4;
+}
+
+/* ── Layout ── */
+.app { position:relative; z-index:1; }
+
+/* ══════════════════ NAV ══════════════════ */
+nav {
+  position:fixed; top:0; left:0; right:0; z-index:100;
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 0 2rem; height:64px;
+  background: rgba(6,9,15,0.85);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+}
+.logo {
+  display:flex; align-items:center; gap:10px;
+  font-family:'Syne',sans-serif; font-weight:800; font-size:1.3rem;
+  color:var(--text);
+}
+.logo-mark {
+  width:34px; height:34px; border-radius:8px;
+  background: var(--accent); display:flex; align-items:center; justify-content:center;
+}
+.logo-mark svg { width:18px; height:18px; }
+.logo span { color: var(--accent); }
+.nav-actions { display:flex; gap:10px; }
+.btn {
+  display:inline-flex; align-items:center; gap:6px;
+  padding: 8px 18px; border-radius:var(--radius-sm);
+  font-family:'DM Sans',sans-serif; font-size:14px; font-weight:500;
+  cursor:pointer; border:none; transition:all .2s;
+}
+.btn-ghost {
+  background:transparent; color:var(--text2);
+  border:1px solid var(--border2);
+}
+.btn-ghost:hover { background:var(--surface); color:var(--text); }
+.btn-primary {
+  background: var(--accent); color: #06090f; font-weight:600;
+}
+.btn-primary:hover { background: var(--accent2); transform:translateY(-1px); }
+.btn-danger { background:var(--red-dim); color:var(--red); border:1px solid rgba(239,68,68,0.3); }
+.btn-danger:hover { background:rgba(239,68,68,0.2); }
+.btn-approve { background:var(--accent-dim); color:var(--accent); border:1px solid rgba(0,229,160,0.3); }
+.btn-approve:hover { background:rgba(0,229,160,0.2); }
+.btn-sm { padding:6px 14px; font-size:13px; }
+.btn-xs { padding:4px 10px; font-size:12px; border-radius:6px; }
+
+/* ══════════════════ PAGES ══════════════════ */
+.page { display:none; }
+.page.active { display:block; }
+
+/* ══════════════════ HERO / LANDING ══════════════════ */
+.hero {
+  min-height:100vh; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; text-align:center;
+  padding: 100px 2rem 60px;
+  position:relative;
+}
+.hero-glow {
+  position:absolute; top:30%; left:50%; transform:translate(-50%,-50%);
+  width:700px; height:400px; border-radius:50%;
+  background: radial-gradient(ellipse, rgba(0,229,160,0.08) 0%, transparent 70%);
+  pointer-events:none;
+}
+.hero-badge {
+  display:inline-flex; align-items:center; gap:8px;
+  padding:6px 16px; border-radius:50px;
+  background:var(--accent-dim); border:1px solid rgba(0,229,160,0.3);
+  color:var(--accent); font-size:13px; font-weight:500; margin-bottom:2rem;
+}
+.badge-dot { width:6px; height:6px; border-radius:50%; background:var(--accent); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.4)} }
+.hero h1 {
+  font-size:clamp(2.5rem,6vw,5rem); font-weight:800; line-height:1.08;
+  letter-spacing:-0.03em; margin-bottom:1.5rem; max-width:800px;
+}
+.hero h1 .hi { color:var(--accent); }
+.hero-sub {
+  font-size:1.1rem; color:var(--text2); max-width:560px;
+  line-height:1.75; margin-bottom:3rem;
+}
+.hero-ctas { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+.btn-lg { padding:14px 32px; font-size:16px; border-radius:10px; }
+
+.features-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+  gap:20px; padding:0 2rem 80px; max-width:1100px; margin:0 auto;
+}
+.feature-card {
+  background:var(--bg2); border:1px solid var(--border);
+  border-radius:var(--radius-lg); padding:28px;
+  transition:border-color .2s, transform .2s;
+}
+.feature-card:hover { border-color:var(--border2); transform:translateY(-2px); }
+.feature-icon {
+  width:44px; height:44px; border-radius:10px; margin-bottom:16px;
+  display:flex; align-items:center; justify-content:center; font-size:20px;
+}
+.feature-card h3 { font-size:1rem; font-weight:600; margin-bottom:8px; }
+.feature-card p { font-size:14px; color:var(--text2); line-height:1.6; }
+
+/* ══════════════════ AUTH MODAL ══════════════════ */
+.modal-overlay {
+  position:fixed; inset:0; z-index:200;
+  background:rgba(6,9,15,0.85); backdrop-filter:blur(10px);
+  display:flex; align-items:center; justify-content:center; padding:1rem;
+}
+.modal-overlay.hidden { display:none; }
+.modal {
+  background:var(--bg2); border:1px solid var(--border2);
+  border-radius:var(--radius-lg); width:100%; max-width:440px;
+  padding:2.5rem; position:relative;
+}
+.modal-close {
+  position:absolute; top:16px; right:16px; background:var(--surface);
+  border:none; color:var(--text2); width:32px; height:32px;
+  border-radius:6px; cursor:pointer; font-size:16px; display:flex; align-items:center; justify-content:center;
+}
+.modal-close:hover { background:var(--surface2); color:var(--text); }
+.modal h2 { font-size:1.5rem; font-weight:700; margin-bottom:6px; }
+.modal-sub { color:var(--text2); font-size:14px; margin-bottom:2rem; }
+.tabs {
+  display:flex; border:1px solid var(--border); border-radius:var(--radius-sm);
+  padding:3px; margin-bottom:2rem; gap:3px;
+}
+.tab {
+  flex:1; padding:8px; text-align:center; border-radius:6px;
+  font-size:13px; font-weight:500; cursor:pointer; color:var(--text2);
+  transition:all .2s;
+}
+.tab.active { background:var(--surface2); color:var(--text); }
+.form-group { margin-bottom:16px; }
+.form-group label {
+  display:block; font-size:13px; color:var(--text2); margin-bottom:6px; font-weight:500;
+}
+.form-group input, .form-group select, .form-group textarea {
+  width:100%; padding:10px 14px;
+  background:var(--surface); border:1px solid var(--border2);
+  border-radius:var(--radius-sm); color:var(--text); font-family:'DM Sans',sans-serif;
+  font-size:14px; transition:border-color .2s; outline:none;
+}
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+  border-color: rgba(0,229,160,0.5);
+  box-shadow: 0 0 0 3px rgba(0,229,160,0.1);
+}
+.form-group select option { background:var(--bg2); }
+.form-group textarea { resize:vertical; min-height:80px; }
+.role-pills { display:flex; gap:8px; }
+.role-pill {
+  flex:1; padding:10px; text-align:center; border-radius:var(--radius-sm);
+  border:1px solid var(--border2); cursor:pointer; font-size:13px;
+  color:var(--text2); transition:all .2s;
+}
+.role-pill.selected { border-color:var(--accent); color:var(--accent); background:var(--accent-dim); }
+.role-pill.admin-pill.selected { border-color:var(--purple); color:var(--purple); background:var(--purple-dim); }
+.form-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.admin-code-row { display:none; }
+.admin-code-row.show { display:block; }
+.form-error { color:var(--red); font-size:13px; margin-top:-8px; margin-bottom:8px; display:none; }
+.form-error.show { display:block; }
+
+/* ══════════════════ DASHBOARD LAYOUT ══════════════════ */
+.dashboard {
+  display:flex; min-height:100vh; padding-top:64px;
+}
+.sidebar {
+  width:240px; flex-shrink:0;
+  background:var(--bg2); border-right:1px solid var(--border);
+  padding:24px 12px; position:fixed; top:64px; bottom:0; left:0;
+  overflow-y:auto;
+}
+.sidebar-section { margin-bottom:24px; }
+.sidebar-label {
+  font-size:11px; font-weight:600; letter-spacing:.08em;
+  color:var(--text3); padding:0 10px; margin-bottom:8px; text-transform:uppercase;
+}
+.nav-item {
+  display:flex; align-items:center; gap:10px;
+  padding:10px 12px; border-radius:var(--radius-sm);
+  color:var(--text2); cursor:pointer; font-size:14px;
+  transition:all .2s; margin-bottom:2px;
+}
+.nav-item:hover { background:var(--surface); color:var(--text); }
+.nav-item.active { background:var(--accent-dim); color:var(--accent); }
+.nav-item .icon { font-size:16px; width:20px; text-align:center; }
+.nav-badge {
+  margin-left:auto; background:var(--accent); color:#06090f;
+  font-size:11px; font-weight:700; padding:2px 7px; border-radius:50px;
+}
+.user-info {
+  display:flex; align-items:center; gap:10px;
+  padding:12px; border-radius:var(--radius-sm);
+  background:var(--surface); margin-bottom:16px;
+}
+.user-avatar {
+  width:36px; height:36px; border-radius:8px;
+  background:var(--accent-dim); border:1px solid rgba(0,229,160,0.3);
+  display:flex; align-items:center; justify-content:center;
+  font-weight:700; font-size:13px; color:var(--accent); flex-shrink:0;
+}
+.user-avatar.admin-av { background:var(--purple-dim); border-color:rgba(167,139,250,0.3); color:var(--purple); }
+.user-name { font-size:13px; font-weight:500; }
+.user-role { font-size:11px; color:var(--text2); text-transform:capitalize; }
+.main-content { margin-left:240px; flex:1; padding:32px; min-height:calc(100vh - 64px); }
+
+/* ══════════════════ DASH PANELS ══════════════════ */
+.dash-panel { display:none; }
+.dash-panel.active { display:block; }
+.page-header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:28px; flex-wrap:wrap; gap:12px; }
+.page-header h2 { font-size:1.6rem; font-weight:700; margin-bottom:4px; }
+.page-header p { color:var(--text2); font-size:14px; }
+
+/* Stats row */
+.stats-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:16px; margin-bottom:28px; }
+.stat-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius);
+  padding:20px; transition:border-color .2s;
+}
+.stat-card:hover { border-color:var(--border2); }
+.stat-val { font-family:'Syne',sans-serif; font-size:2rem; font-weight:800; }
+.stat-label { font-size:13px; color:var(--text2); margin-top:4px; }
+.stat-delta { font-size:12px; margin-top:6px; }
+
+/* Cards & Table */
+.card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius-lg);
+  padding:24px; margin-bottom:20px;
+}
+.card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+.card-header h3 { font-size:1rem; font-weight:600; }
+.table-wrap { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:14px; }
+th {
+  text-align:left; padding:10px 12px; color:var(--text3);
+  font-size:12px; font-weight:600; letter-spacing:.05em; text-transform:uppercase;
+  border-bottom:1px solid var(--border); white-space:nowrap;
+}
+td { padding:12px; border-bottom:1px solid var(--border); color:var(--text); vertical-align:middle; }
+tr:last-child td { border-bottom:none; }
+tr:hover td { background:rgba(255,255,255,0.02); }
+
+.badge {
+  display:inline-flex; align-items:center;
+  padding:3px 10px; border-radius:50px; font-size:12px; font-weight:500;
+}
+.badge-pending { background:var(--amber-dim); color:var(--amber); }
+.badge-validated { background:var(--blue-dim); color:var(--blue); }
+.badge-scheduled { background:var(--accent-dim); color:var(--accent); }
+.badge-completed { background:rgba(99,102,241,0.15); color:#a5b4fc; }
+.badge-rejected { background:var(--red-dim); color:var(--red); }
+.badge-high { background:var(--red-dim); color:var(--red); }
+.badge-medium { background:var(--amber-dim); color:var(--amber); }
+.badge-low { background:var(--accent-dim); color:var(--accent); }
+.badge-organizer { background:var(--blue-dim); color:var(--blue); }
+.badge-admin { background:var(--purple-dim); color:var(--purple); }
+.badge-participant { background:rgba(255,255,255,0.07); color:var(--text2); }
+
+/* ══════════════════ TIMETABLE ══════════════════ */
+.tt-controls { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px; align-items:center; }
+.tt-controls input[type=date] {
+  background:var(--surface); border:1px solid var(--border2); color:var(--text);
+  padding:8px 12px; border-radius:var(--radius-sm); font-family:'DM Sans',sans-serif; font-size:14px;
+}
+.timetable {
+  overflow-x:auto; border-radius:var(--radius-lg);
+  border:1px solid var(--border); background:var(--bg2);
+}
+.tt-grid { display:grid; min-width:900px; }
+.tt-header-row { display:flex; border-bottom:1px solid var(--border); }
+.tt-time-col { width:80px; flex-shrink:0; }
+.tt-venue-header {
+  flex:1; padding:14px 10px; text-align:center;
+  font-size:12px; font-weight:600; color:var(--text2);
+  letter-spacing:.05em; text-transform:uppercase;
+  border-left:1px solid var(--border);
+}
+.tt-body { position:relative; }
+.tt-row { display:flex; min-height:52px; border-bottom:1px solid rgba(255,255,255,0.04); }
+.tt-row:last-child { border-bottom:none; }
+.tt-hour {
+  width:80px; flex-shrink:0; padding:0 10px;
+  display:flex; align-items:flex-start; padding-top:6px;
+  font-size:12px; color:var(--text3);
+}
+.tt-slot {
+  flex:1; border-left:1px solid rgba(255,255,255,0.04);
+  position:relative; min-height:52px;
+}
+.tt-event {
+  position:absolute; left:4px; right:4px;
+  border-radius:6px; padding:6px 8px; font-size:11px; font-weight:500;
+  cursor:pointer; overflow:hidden; transition:filter .2s;
+  border-left:3px solid;
+}
+.tt-event:hover { filter:brightness(1.1); }
+.tt-event-name { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tt-event-time { color:inherit; opacity:.7; font-size:10px; margin-top:2px; }
+.ev-color-0 { background:rgba(0,229,160,0.12); color:var(--accent); border-color:var(--accent); }
+.ev-color-1 { background:var(--blue-dim); color:var(--blue); border-color:var(--blue); }
+.ev-color-2 { background:var(--purple-dim); color:var(--purple); border-color:var(--purple); }
+.ev-color-3 { background:var(--amber-dim); color:var(--amber); border-color:var(--amber); }
+.ev-color-4 { background:rgba(99,102,241,0.15); color:#a5b4fc; border-color:#a5b4fc; }
+
+/* ══════════════════ EVENT FORM ══════════════════ */
+.event-form-card { max-width:680px; }
+.priority-group { display:flex; gap:8px; }
+.priority-btn {
+  flex:1; padding:10px; text-align:center; border-radius:var(--radius-sm);
+  border:1px solid var(--border2); cursor:pointer; font-size:13px;
+  color:var(--text2); transition:all .2s;
+}
+.priority-btn.active-high { border-color:var(--red); color:var(--red); background:var(--red-dim); }
+.priority-btn.active-medium { border-color:var(--amber); color:var(--amber); background:var(--amber-dim); }
+.priority-btn.active-low { border-color:var(--accent); color:var(--accent); background:var(--accent-dim); }
+
+/* ══════════════════ PERFORMANCE LIST ══════════════════ */
+.perf-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
+.perf-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius);
+  padding:20px; transition:border-color .2s, transform .2s; cursor:pointer;
+}
+.perf-card:hover { border-color:var(--border2); transform:translateY(-2px); }
+.perf-card-header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:12px; }
+.perf-card h4 { font-size:15px; font-weight:600; margin-bottom:4px; }
+.perf-meta { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+.perf-meta-row { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text2); }
+.perf-meta-icon { font-size:14px; width:18px; text-align:center; }
+.time-bar { height:4px; border-radius:2px; background:var(--surface2); margin-top:14px; overflow:hidden; }
+.time-bar-fill { height:100%; background:var(--accent); border-radius:2px; transition:width 1s; }
+
+/* ══════════════════ FEEDBACK ══════════════════ */
+.stars { display:flex; gap:4px; }
+.star { font-size:22px; cursor:pointer; color:var(--surface2); transition:color .15s; }
+.star.active { color:var(--amber); }
+
+/* ══════════════════ ALERT ══════════════════ */
+.alert {
+  padding:12px 16px; border-radius:var(--radius-sm); font-size:14px;
+  margin-bottom:16px; display:none;
+}
+.alert.show { display:flex; align-items:center; gap:10px; }
+.alert-success { background:var(--accent-dim); border:1px solid rgba(0,229,160,0.3); color:var(--accent); }
+.alert-error { background:var(--red-dim); border:1px solid rgba(239,68,68,0.3); color:var(--red); }
+.alert-info { background:var(--blue-dim); border:1px solid rgba(59,140,232,0.3); color:var(--blue); }
+
+/* ══════════════════ ML PANEL ══════════════════ */
+.ml-metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:24px; }
+.ml-bar-row { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.ml-bar-label { width:140px; font-size:13px; color:var(--text2); flex-shrink:0; }
+.ml-bar { flex:1; height:8px; background:var(--surface2); border-radius:4px; overflow:hidden; }
+.ml-bar-fill { height:100%; border-radius:4px; background:var(--accent); }
+.ml-bar-val { width:36px; text-align:right; font-size:13px; color:var(--text); }
+
+/* ══════════════════ RESPONSIVE ══════════════════ */
+@media(max-width:768px){
+  .sidebar { transform:translateX(-100%); transition:.3s; }
+  .sidebar.open { transform:translateX(0); }
+  .main-content { margin-left:0; padding:20px; }
+  .ml-metrics { grid-template-columns:1fr 1fr; }
+  .form-row { grid-template-columns:1fr; }
+}
+
+/* ══════════════════ EMPTY STATE ══════════════════ */
+.empty-state {
+  text-align:center; padding:60px 20px;
+  color:var(--text2); font-size:14px;
+}
+.empty-icon { font-size:48px; margin-bottom:12px; opacity:.3; }
+
+/* Tooltip */
+.tooltip-wrap { position:relative; display:inline-block; }
+.tooltip-wrap:hover .tooltip { opacity:1; pointer-events:all; }
+.tooltip {
+  position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);
+  background:var(--surface2); border:1px solid var(--border2);
+  color:var(--text); font-size:12px; padding:6px 10px; border-radius:6px;
+  white-space:nowrap; opacity:0; pointer-events:none; transition:opacity .15s; z-index:50;
+}
+
+/* ── Loading spinner ── */
+.spinner {
+  display:inline-block; width:16px; height:16px;
+  border:2px solid rgba(0,229,160,.3); border-top-color:var(--accent);
+  border-radius:50%; animation:spin .7s linear infinite;
+}
+@keyframes spin { to{transform:rotate(360deg)} }
+
+/* ── Divider ── */
+.divider { border:none; border-top:1px solid var(--border); margin:20px 0; }
+
+/* ── Notification dot ── */
+.notif-dot {
+  width:8px; height:8px; border-radius:50%; background:var(--accent);
+  animation:pulse 2s infinite;
+}
+
+/* ══════════════════ SCHEDULE TIMETABLE ══════════════════ */
+.sched-table-wrap {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); overflow: hidden; margin-top: 28px;
+}
+.sched-table-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 24px; border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+}
+.sched-table-header h3 { font-size: 1rem; font-weight: 600; }
+.sched-legend { display: flex; gap: 14px; flex-wrap: wrap; }
+.sched-legend-item {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text2);
+}
+.sched-legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+.sched-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sched-tbl thead tr {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.sched-tbl th {
+  padding: 11px 16px; text-align: left; font-size: 11px;
+  font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text3); border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.sched-tbl td { padding: 14px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.sched-tbl tr:last-child td { border-bottom: none; }
+.sched-tbl tr:hover td { background: rgba(255,255,255,0.02); }
+
+.sched-slot {
+  display: flex; flex-direction: column; gap: 2px;
+}
+.sched-time-start {
+  font-family: 'Syne', sans-serif; font-weight: 700;
+  font-size: 14px; color: var(--text);
+}
+.sched-time-end { font-size: 11px; color: var(--text3); }
+
+.sched-event-name { font-weight: 600; font-size: 14px; color: var(--text); margin-bottom: 3px; }
+.sched-event-cat {
+  font-size: 11px; color: var(--text3); display: flex; align-items: center; gap: 4px;
+}
+
+.sched-dur {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: 'Syne', sans-serif; font-weight: 700; font-size: 13px;
+  padding: 4px 10px; border-radius: 6px;
+}
+
+.sched-row-live td { background: rgba(0,229,160,0.03); }
+.sched-row-done td { opacity: 0.65; }
+
+.sched-progress {
+  width: 100%; height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden;
+}
+.sched-progress-fill { height: 100%; border-radius: 3px; transition: width 1s; }
+
+.sched-participants {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--text2);
+}
+
+.sched-filters {
+  display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 0;
+}
+.sched-filter-btn {
+  padding: 5px 14px; border-radius: 50px; font-size: 12px; font-weight: 500;
+  border: 1px solid var(--border2); background: transparent; color: var(--text2);
+  cursor: pointer; transition: all .18s;
+}
+.sched-filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+.sched-filter-btn.active { background: var(--accent-dim); border-color: rgba(0,229,160,0.4); color: var(--accent); }
+
+.sched-day-group { display: none; }
+.sched-day-group.visible { display: table-row-group; }
+.sched-day-label td {
+  background: var(--surface); color: var(--text2); font-size: 11px;
+  font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  padding: 8px 16px; border-bottom: 1px solid var(--border);
+}
+
+.sched-no-results {
+  text-align: center; padding: 50px 20px;
+  color: var(--text2); font-size: 14px;
+}
+.sched-no-results .empty-icon { font-size: 42px; margin-bottom: 10px; opacity: .3; }
+
+@media(max-width:768px){
+  .sched-tbl th:nth-child(5),
+  .sched-tbl td:nth-child(5) { display: none; }
+  .sched-legend { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ══════════════ NAV ══════════════ -->
+<nav>
+  <div class="logo">
+    <div class="logo-mark">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2L3 7v10l9 5 9-5V7L12 2z" stroke="#06090f" stroke-width="1.5" fill="none"/>
+        <path d="M12 7v5l4 2" stroke="#06090f" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    Opti<span>Sched</span>
+  </div>
+  <div class="nav-actions" id="navActions">
+    <button class="btn btn-ghost" onclick="openModal('login')">Log In</button>
+    <button class="btn btn-primary" onclick="openModal('register')">Get Started</button>
+  </div>
+  <div class="nav-actions" id="navUser" style="display:none; align-items:center; gap:12px;">
+    <span id="navWelcome" style="font-size:13px; color:var(--text2);"></span>
+    <button class="btn btn-ghost btn-sm" onclick="logout()">Log Out</button>
+  </div>
+</nav>
+
+<!-- ══════════════ LANDING PAGE ══════════════ -->
+<div id="landingPage" class="page active">
+  <div class="hero">
+    <div class="hero-glow"></div>
+    <div class="hero-badge">
+      <span class="badge-dot"></span>
+      ML-Powered · Conflict-Free · Real-Time
+    </div>
+    <h1>Smart Event Scheduling<br>for <span class="hi">Modern Colleges</span></h1>
+    <p class="hero-sub">
+      OptiSched uses machine learning to automatically generate optimized, conflict-free timetables — maximizing venue utilization and minimizing scheduling overlaps.
+    </p>
+    <div class="hero-ctas">
+      <button class="btn btn-primary btn-lg" onclick="openModal('register')">
+        📅 &nbsp;Start Scheduling
+      </button>
+      <button class="btn btn-ghost btn-lg" onclick="openModal('login')">
+        Sign In →
+      </button>
+    </div>
+  </div>
+
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon" style="background:var(--accent-dim);">🤖</div>
+      <h3>ML Scheduling Engine</h3>
+      <p>Random Forest model learns from feedback to suggest optimal time slots and venue assignments automatically.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon" style="background:var(--blue-dim);">📋</div>
+      <h3>Admin Approval Workflow</h3>
+      <p>Organizers submit events; admins validate and trigger the scheduler — ensuring complete oversight and control.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon" style="background:var(--purple-dim);">🗓️</div>
+      <h3>Visual Timetable</h3>
+      <p>Interactive Gantt-style timetable shows all scheduled events by venue, with real-time conflict detection.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon" style="background:var(--amber-dim);">🏆</div>
+      <h3>Digital Certificates</h3>
+      <p>Auto-generate personalized PDF participation certificates for attendees after event completion.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon" style="background:rgba(99,102,241,0.15);">📊</div>
+      <h3>Feedback Analytics</h3>
+      <p>Collect post-event feedback on timing and venue quality — data feeds back into the ML model for continuous improvement.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon" style="background:var(--red-dim);">📧</div>
+      <h3>Email Notifications</h3>
+      <p>Automatic confirmation emails and reminders sent to organizers and participants when events are scheduled.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ DASHBOARD PAGE ══════════════ -->
+<div id="dashboardPage" class="page">
+  <div class="dashboard">
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="user-info">
+        <div class="user-avatar" id="sidebarAvatar">US</div>
+        <div>
+          <div class="user-name" id="sidebarName">User</div>
+          <div class="user-role" id="sidebarRole">role</div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Overview</div>
+        <div class="nav-item active" onclick="switchPanel('overview',this)">
+          <span class="icon">🏠</span> Dashboard
+        </div>
+        <div class="nav-item" onclick="switchPanel('timetable',this)">
+          <span class="icon">🗓️</span> Timetable
+        </div>
+        <div class="nav-item" onclick="switchPanel('performances',this)">
+          <span class="icon">🎭</span> Performances
+        </div>
+      </div>
+
+      <div class="sidebar-section" id="organizerSection">
+        <div class="sidebar-label">Organizer</div>
+        <div class="nav-item" onclick="switchPanel('submitEvent',this)">
+          <span class="icon">➕</span> Submit Event
+        </div>
+        <div class="nav-item" onclick="switchPanel('myEvents',this)">
+          <span class="icon">📋</span> My Events
+        </div>
+      </div>
+
+      <div class="sidebar-section" id="adminSection" style="display:none;">
+        <div class="sidebar-label">Admin</div>
+        <div class="nav-item" onclick="switchPanel('pendingApprovals',this)">
+          <span class="icon">⏳</span> Approvals
+          <span class="nav-badge" id="pendingBadge">0</span>
+        </div>
+        <div class="nav-item" onclick="switchPanel('allEvents',this)">
+          <span class="icon">📁</span> All Events
+        </div>
+        <div class="nav-item" onclick="switchPanel('runScheduler',this)">
+          <span class="icon">⚡</span> Run Scheduler
+        </div>
+        <div class="nav-item" onclick="switchPanel('mlPanel',this)">
+          <span class="icon">🤖</span> ML Analytics
+        </div>
+        <div class="nav-item" onclick="switchPanel('userManagement',this)">
+          <span class="icon">👥</span> Users
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Community</div>
+        <div class="nav-item" onclick="switchPanel('feedback',this)">
+          <span class="icon">⭐</span> Feedback
+        </div>
+        <div class="nav-item" onclick="switchPanel('certificates',this)">
+          <span class="icon">🏆</span> Certificates
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+      <!-- ── OVERVIEW ── -->
+      <div class="dash-panel active" id="panel-overview">
+        <div class="page-header">
+          <div>
+            <h2 id="overviewGreeting">Welcome back</h2>
+            <p>Here's what's happening with your events today</p>
+          </div>
+        </div>
+        <div class="stats-row" id="statsRow">
+          <div class="stat-card"><div class="stat-val" style="color:var(--accent)" id="statScheduled">0</div><div class="stat-label">Scheduled Events</div></div>
+          <div class="stat-card"><div class="stat-val" style="color:var(--amber)" id="statPending">0</div><div class="stat-label">Pending Approval</div></div>
+          <div class="stat-card"><div class="stat-val" style="color:var(--blue)" id="statVenues">6</div><div class="stat-label">Available Venues</div></div>
+          <div class="stat-card"><div class="stat-val" style="color:var(--purple)" id="statCompleted">0</div><div class="stat-label">Completed Events</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Recent Events</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Event</th><th>Category</th><th>Status</th><th>Venue</th><th>Scheduled Start</th></tr></thead>
+              <tbody id="overviewTable"><tr><td colspan="5"><div class="empty-state"><div class="empty-icon">📅</div>No events yet. Submit your first event!</div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── TIMETABLE ── -->
+      <div class="dash-panel" id="panel-timetable">
+        <div class="page-header">
+          <div>
+            <h2>Event Timetable</h2>
+            <p>Visual schedule of all events by venue and time</p>
+          </div>
+        </div>
+        <div class="tt-controls">
+          <input type="date" id="ttDate" onchange="renderTimetable()">
+          <button class="btn btn-ghost btn-sm" onclick="ttNav(-1)">← Prev Day</button>
+          <button class="btn btn-ghost btn-sm" onclick="ttNav(1)">Next Day →</button>
+          <button class="btn btn-primary btn-sm" onclick="renderTimetable()">🔄 Refresh</button>
+        </div>
+        <div class="timetable" id="timetableWrap">
+          <!-- injected by JS -->
+        </div>
+      </div>
+
+      <!-- ── PERFORMANCES ── -->
+      <div class="dash-panel" id="panel-performances">
+        <div class="page-header">
+          <div>
+            <h2>Performances &amp; Events</h2>
+            <p>All scheduled performances with time details</p>
+          </div>
+        </div>
+        <div class="perf-grid" id="perfGrid">
+          <div class="empty-state"><div class="empty-icon">🎭</div>No performances scheduled yet.</div>
+        </div>
+
+        <!-- ── SCHEDULE TIMETABLE ── -->
+        <div class="sched-table-wrap">
+          <div class="sched-table-header">
+            <div>
+              <h3>📅 &nbsp;Full Schedule — Performance Timetable</h3>
+            </div>
+            <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+              <div class="sched-legend">
+                <div class="sched-legend-item"><div class="sched-legend-dot" style="background:var(--accent)"></div> Live</div>
+                <div class="sched-legend-item"><div class="sched-legend-dot" style="background:var(--blue)"></div> Upcoming</div>
+                <div class="sched-legend-item"><div class="sched-legend-dot" style="background:var(--text3)"></div> Completed</div>
+              </div>
+              <div class="sched-filters" id="schedFilters">
+                <button class="sched-filter-btn active" onclick="filterSchedule('all',this)">All</button>
+                <button class="sched-filter-btn" onclick="filterSchedule('live',this)">🔴 Live</button>
+                <button class="sched-filter-btn" onclick="filterSchedule('upcoming',this)">Upcoming</button>
+                <button class="sched-filter-btn" onclick="filterSchedule('completed',this)">Completed</button>
+              </div>
+            </div>
+          </div>
+          <table class="sched-tbl">
+            <thead>
+              <tr>
+                <th style="width:110px;">Time Slot</th>
+                <th>Performance / Event</th>
+                <th style="width:130px;">Venue</th>
+                <th style="width:80px;">Duration</th>
+                <th style="width:120px;">Participants</th>
+                <th style="width:130px;">Status / Progress</th>
+              </tr>
+            </thead>
+            <tbody id="schedTbody">
+              <tr><td colspan="6"><div class="sched-no-results"><div class="empty-icon">🗓️</div>No performances scheduled yet.</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ── SUBMIT EVENT ── -->
+      <div class="dash-panel" id="panel-submitEvent">
+        <div class="page-header">
+          <div>
+            <h2>Submit Event</h2>
+            <p>Fill in the details — admin will review and approve</p>
+          </div>
+        </div>
+        <div class="card event-form-card">
+          <div class="alert alert-success" id="submitAlert">✓ Event submitted successfully! Awaiting admin approval.</div>
+          <div class="form-group">
+            <label>Event Name *</label>
+            <input type="text" id="evName" placeholder="e.g. National Level Hackathon 2026"/>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Category *</label>
+              <select id="evCat">
+                <option value="">Select category</option>
+                <option>Technical Workshop</option>
+                <option>Hackathon</option>
+                <option>Cultural Event</option>
+                <option>Guest Lecture</option>
+                <option>Sports Event</option>
+                <option>Seminar</option>
+                <option>Conference</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Duration (hours) *</label>
+              <input type="number" id="evDuration" min="0.5" max="12" step="0.5" placeholder="2.5"/>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Participant Count</label>
+              <input type="number" id="evParticipants" min="1" placeholder="50"/>
+            </div>
+            <div class="form-group">
+              <label>Preferred Date</label>
+              <input type="date" id="evDate"/>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Venue Preference</label>
+            <select id="evVenue">
+              <option value="">No preference (ML will pick best)</option>
+              <option>Auditorium</option>
+              <option>Seminar Hall</option>
+              <option>CSE Block A</option>
+              <option>CSE Block B</option>
+              <option>Conference Room</option>
+              <option>Open Ground</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Priority</label>
+            <div class="priority-group">
+              <div class="priority-btn active-high" onclick="setPriority('high',this)">🔴 High</div>
+              <div class="priority-btn" onclick="setPriority('medium',this)">🟡 Medium</div>
+              <div class="priority-btn" onclick="setPriority('low',this)">🟢 Low</div>
+            </div>
+            <input type="hidden" id="evPriority" value="high"/>
+          </div>
+          <div class="form-group">
+            <label>Description</label>
+            <textarea id="evDesc" placeholder="Brief description of the event..."></textarea>
+          </div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="submitEvent()">
+            📨 &nbsp;Submit for Admin Review
+          </button>
+        </div>
+      </div>
+
+      <!-- ── MY EVENTS ── -->
+      <div class="dash-panel" id="panel-myEvents">
+        <div class="page-header">
+          <div><h2>My Events</h2><p>Events you've submitted as organizer</p></div>
+          <button class="btn btn-primary btn-sm" onclick="switchPanel('submitEvent',null)">+ New Event</button>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Event</th><th>Category</th><th>Priority</th><th>Status</th><th>Scheduled</th><th>Venue</th></tr></thead>
+              <tbody id="myEventsTable"><tr><td colspan="6"><div class="empty-state"><div class="empty-icon">📋</div>No events submitted yet.</div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── PENDING APPROVALS (ADMIN) ── -->
+      <div class="dash-panel" id="panel-pendingApprovals">
+        <div class="page-header">
+          <div><h2>Pending Approvals</h2><p>Review and approve submitted events</p></div>
+        </div>
+        <div class="alert alert-success" id="approvalAlert"></div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Event</th><th>Organizer</th><th>Category</th><th>Duration</th><th>Participants</th><th>Preferred Date</th><th>Priority</th><th>Actions</th></tr></thead>
+              <tbody id="pendingTable"><tr><td colspan="8"><div class="empty-state"><div class="empty-icon">⏳</div>No pending approvals.</div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── ALL EVENTS (ADMIN) ── -->
+      <div class="dash-panel" id="panel-allEvents">
+        <div class="page-header">
+          <div><h2>All Events</h2><p>Complete event registry</p></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Filter by status</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ghost btn-xs" onclick="filterEvents('all',this)">All</button>
+              <button class="btn btn-ghost btn-xs" onclick="filterEvents('pending',this)">Pending</button>
+              <button class="btn btn-ghost btn-xs" onclick="filterEvents('validated',this)">Validated</button>
+              <button class="btn btn-ghost btn-xs" onclick="filterEvents('scheduled',this)">Scheduled</button>
+              <button class="btn btn-ghost btn-xs" onclick="filterEvents('completed',this)">Completed</button>
+              <button class="btn btn-ghost btn-xs" onclick="filterEvents('rejected',this)">Rejected</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Event</th><th>Organizer</th><th>Status</th><th>Venue</th><th>Start</th><th>End</th><th>Participants</th></tr></thead>
+              <tbody id="allEventsTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── RUN SCHEDULER (ADMIN) ── -->
+      <div class="dash-panel" id="panel-runScheduler">
+        <div class="page-header">
+          <div><h2>Run ML Scheduler</h2><p>Trigger the scheduling engine on validated events</p></div>
+        </div>
+        <div class="card" style="max-width:560px;">
+          <div class="alert alert-info" id="schedulerAlert">The scheduler processes all validated events using the Random Forest model to assign optimal time slots and venues.</div>
+          <p style="color:var(--text2);font-size:14px;margin-bottom:20px;">
+            Validated events waiting to be scheduled: <strong id="validatedCount" style="color:var(--text)">0</strong>
+          </p>
+          <div style="background:var(--surface);border-radius:var(--radius-sm);padding:16px;margin-bottom:20px;">
+            <p style="font-size:13px;color:var(--text2);margin-bottom:12px;font-weight:500;">Algorithm</p>
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text2);">
+              <div>① Events sorted by priority (High → Medium → Low)</div>
+              <div>② ML model suggests optimal start hour per event</div>
+              <div>③ Venue matched by capacity + category compatibility</div>
+              <div>④ Conflict check ensures no venue double-booking</div>
+              <div>⑤ Results written to database, notifications sent</div>
+            </div>
+          </div>
+          <div class="alert alert-success" id="schedulerResult" style="display:none;"></div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="runScheduler()">
+            ⚡ &nbsp;Run Scheduler Now
+          </button>
+        </div>
+      </div>
+
+      <!-- ── ML ANALYTICS (ADMIN) ── -->
+      <div class="dash-panel" id="panel-mlPanel">
+        <div class="page-header">
+          <div><h2>ML Analytics</h2><p>Model performance and scheduling insights</p></div>
+        </div>
+        <div class="stats-row ml-metrics">
+          <div class="stat-card"><div class="stat-val" style="color:var(--accent)">94.2%</div><div class="stat-label">Scheduling Success Rate</div></div>
+          <div class="stat-card"><div class="stat-val" style="color:var(--blue)">4.3★</div><div class="stat-label">Avg Timing Score</div></div>
+          <div class="stat-card"><div class="stat-val" style="color:var(--purple)">4.1★</div><div class="stat-label">Avg Venue Score</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+          <div class="card">
+            <div class="card-header"><h3>Venue Utilization</h3></div>
+            <div class="ml-bar-row"><div class="ml-bar-label">Auditorium</div><div class="ml-bar"><div class="ml-bar-fill" style="width:78%"></div></div><div class="ml-bar-val">78%</div></div>
+            <div class="ml-bar-row"><div class="ml-bar-label">Seminar Hall</div><div class="ml-bar"><div class="ml-bar-fill" style="width:65%"></div></div><div class="ml-bar-val">65%</div></div>
+            <div class="ml-bar-row"><div class="ml-bar-label">CSE Block A</div><div class="ml-bar"><div class="ml-bar-fill" style="width:55%"></div></div><div class="ml-bar-val">55%</div></div>
+            <div class="ml-bar-row"><div class="ml-bar-label">CSE Block B</div><div class="ml-bar"><div class="ml-bar-fill" style="width:48%"></div></div><div class="ml-bar-val">48%</div></div>
+            <div class="ml-bar-row"><div class="ml-bar-label">Conference Room</div><div class="ml-bar"><div class="ml-bar-fill" style="width:40%"></div></div><div class="ml-bar-val">40%</div></div>
+            <div class="ml-bar-row"><div class="ml-bar-label">Open Ground</div><div class="ml-bar"><div class="ml-bar-fill" style="width:30%"></div></div><div class="ml-bar-val">30%</div></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Event Distribution by Category</h3></div>
+            <div id="categoryChart" style="height:220px;display:flex;align-items:flex-end;gap:8px;padding-bottom:20px;"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:20px;">
+          <div class="card-header">
+            <h3>Retrain ML Model</h3>
+            <button class="btn btn-primary btn-sm" onclick="retrainML()">🔁 Retrain from Feedback</button>
+          </div>
+          <p style="font-size:14px;color:var(--text2);">The Random Forest model retrains using post-event timing and venue scores. Minimum 10 feedback records required. Last retrained: <strong style="color:var(--text)">Never (demo mode)</strong></p>
+          <div class="alert alert-success" id="retrainAlert" style="margin-top:12px;"></div>
+        </div>
+      </div>
+
+      <!-- ── USER MANAGEMENT (ADMIN) ── -->
+      <div class="dash-panel" id="panel-userManagement">
+        <div class="page-header">
+          <div><h2>User Management</h2><p>All registered users</p></div>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Registered</th></tr></thead>
+              <tbody id="usersTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── FEEDBACK ── -->
+      <div class="dash-panel" id="panel-feedback">
+        <div class="page-header">
+          <div><h2>Event Feedback</h2><p>Rate events to improve ML scheduling</p></div>
+        </div>
+        <div class="card" style="max-width:560px;">
+          <div class="alert alert-success" id="feedbackAlert"></div>
+          <div class="form-group">
+            <label>Select Event</label>
+            <select id="feedbackEvent">
+              <option value="">Choose a completed event...</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Overall Rating</label>
+            <div class="stars" id="starsOverall">
+              <span class="star" onclick="setStar('overall',1)">★</span>
+              <span class="star" onclick="setStar('overall',2)">★</span>
+              <span class="star" onclick="setStar('overall',3)">★</span>
+              <span class="star" onclick="setStar('overall',4)">★</span>
+              <span class="star" onclick="setStar('overall',5)">★</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Timing Score (was the time slot convenient?)</label>
+            <div class="stars" id="starsTiming">
+              <span class="star" onclick="setStar('timing',1)">★</span>
+              <span class="star" onclick="setStar('timing',2)">★</span>
+              <span class="star" onclick="setStar('timing',3)">★</span>
+              <span class="star" onclick="setStar('timing',4)">★</span>
+              <span class="star" onclick="setStar('timing',5)">★</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Venue Score (was the venue appropriate?)</label>
+            <div class="stars" id="starsVenue">
+              <span class="star" onclick="setStar('venue',1)">★</span>
+              <span class="star" onclick="setStar('venue',2)">★</span>
+              <span class="star" onclick="setStar('venue',3)">★</span>
+              <span class="star" onclick="setStar('venue',4)">★</span>
+              <span class="star" onclick="setStar('venue',5)">★</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Comments</label>
+            <textarea id="feedbackComments" placeholder="Share your thoughts..."></textarea>
+          </div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="submitFeedback()">Submit Feedback →</button>
+        </div>
+      </div>
+
+      <!-- ── CERTIFICATES ── -->
+      <div class="dash-panel" id="panel-certificates">
+        <div class="page-header">
+          <div><h2>Digital Certificates</h2><p>Generate participation certificates for completed events</p></div>
+        </div>
+        <div class="card" style="max-width:560px;">
+          <div class="alert alert-success" id="certAlert"></div>
+          <div class="form-group">
+            <label>Select Completed Event</label>
+            <select id="certEvent">
+              <option value="">Choose event...</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Participant Name</label>
+            <input type="text" id="certName" placeholder="Full name as on certificate"/>
+          </div>
+          <div class="form-group">
+            <label>Guide / Verifier Name</label>
+            <input type="text" id="certGuide" placeholder="e.g. Mr. Shaik Nagur Vali"/>
+          </div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="generateCert()">🏆 Generate Certificate</button>
+          <div id="certPreview" style="display:none;margin-top:20px;"></div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- ══════════════ AUTH MODAL ══════════════ -->
+<div class="modal-overlay hidden" id="authModal" onclick="closeModalIfOverlay(event)">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="logo" style="margin-bottom:20px;">
+      <div class="logo-mark">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 2L3 7v10l9 5 9-5V7L12 2z" stroke="#06090f" stroke-width="1.5" fill="none"/><path d="M12 7v5l4 2" stroke="#06090f" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </div>
+      Opti<span>Sched</span>
+    </div>
+
+    <!-- Login form -->
+    <div id="loginForm">
+      <h2>Welcome back</h2>
+      <p class="modal-sub">Sign in to your OptiSched account</p>
+      <div class="alert alert-error" id="loginError">Invalid email or password.</div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="loginEmail" placeholder="you@college.edu"/>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="loginPassword" placeholder="••••••••" onkeyup="if(event.key==='Enter')doLogin()"/>
+      </div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-bottom:16px;" onclick="doLogin()">Sign In →</button>
+      <p style="text-align:center;font-size:13px;color:var(--text2)">Don't have an account? <span style="color:var(--accent);cursor:pointer;" onclick="openModal('register')">Sign up</span></p>
+    </div>
+
+    <!-- Register form -->
+    <div id="registerForm" style="display:none;">
+      <h2>Create account</h2>
+      <p class="modal-sub">Join OptiSched to manage or organize events</p>
+      <div class="alert alert-error" id="registerError"></div>
+      <div class="form-group">
+        <label>Full Name</label>
+        <input type="text" id="regName" placeholder="Your full name"/>
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="regEmail" placeholder="you@college.edu"/>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="regPassword" placeholder="Min. 6 characters"/>
+        </div>
+        <div class="form-group">
+          <label>Confirm Password</label>
+          <input type="password" id="regConfirm" placeholder="Repeat password"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Account Type</label>
+        <div class="role-pills">
+          <div class="role-pill selected" onclick="selectRole('participant',this)">👤 Participant</div>
+          <div class="role-pill" onclick="selectRole('organizer',this)">📋 Organizer</div>
+          <div class="role-pill admin-pill" onclick="selectRole('admin',this)">🔑 Admin</div>
+        </div>
+        <input type="hidden" id="regRole" value="participant"/>
+      </div>
+      <div class="form-group admin-code-row" id="adminCodeRow">
+        <label>Admin Access Code</label>
+        <input type="password" id="adminCode" placeholder="Enter admin registration code"/>
+        <div class="form-error" id="adminCodeError">Incorrect admin code.</div>
+      </div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-bottom:16px;" onclick="doRegister()">Create Account →</button>
+      <p style="text-align:center;font-size:13px;color:var(--text2)">Already have an account? <span style="color:var(--accent);cursor:pointer;" onclick="openModal('login')">Sign in</span></p>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════
+const ADMIN_CODE = 'OPTISCHED2026';
+
+let state = {
+  currentUser: null,
+  users: [],
+  events: [],
+  feedbacks: [],
+  stars: { overall:0, timing:0, venue:0 },
+  currentEventFilter: 'all'
+};
+
+// Seed demo data
+function seedDemoData(){
+  if(state.users.length) return;
+  state.users = [
+    { id:1, name:'Admin User', email:'admin@optisched.edu', password:'admin123', role:'admin', created_at: new Date().toISOString() },
+    { id:2, name:'Lavanya Gunukula', email:'lavanya@college.edu', password:'pass123', role:'organizer', created_at: new Date().toISOString() },
+    { id:3, name:'Niharika Bandi', email:'niharika@college.edu', password:'pass123', role:'participant', created_at: new Date().toISOString() },
+  ];
+  const now = new Date();
+  const d1 = new Date(now); d1.setDate(d1.getDate()+2);
+  const d2 = new Date(now); d2.setDate(d2.getDate()+3);
+  const d3 = new Date(now); d3.setDate(d3.getDate()+5);
+  state.events = [
+    { id:1, name:'National Hackathon 2026', category:'Hackathon', description:'24-hour coding marathon', organizer_id:2, priority:1, duration_hours:24, participant_count:200, venue_preference:'', preferred_date: d1.toISOString().slice(0,10), status:'scheduled', scheduled_venue:'Auditorium', scheduled_start: new Date(d1.getFullYear(),d1.getMonth(),d1.getDate(),9,0).toISOString(), scheduled_end: new Date(d1.getFullYear(),d1.getMonth(),d1.getDate()+1,9,0).toISOString() },
+    { id:2, name:'ML in Healthcare — Guest Lecture', category:'Guest Lecture', description:'Talk by Dr. Reddy', organizer_id:2, priority:2, duration_hours:2, participant_count:150, venue_preference:'Seminar Hall', preferred_date: d2.toISOString().slice(0,10), status:'scheduled', scheduled_venue:'Seminar Hall', scheduled_start: new Date(d2.getFullYear(),d2.getMonth(),d2.getDate(),11,0).toISOString(), scheduled_end: new Date(d2.getFullYear(),d2.getMonth(),d2.getDate(),13,0).toISOString() },
+    { id:3, name:'Annual Cultural Night', category:'Cultural Event', description:'Dance, drama, music performances', organizer_id:2, priority:2, duration_hours:5, participant_count:800, venue_preference:'Auditorium', preferred_date: d3.toISOString().slice(0,10), status:'validated', scheduled_venue:null, scheduled_start:null, scheduled_end:null },
+    { id:4, name:'Python Bootcamp', category:'Technical Workshop', description:'Intro to Python for freshers', organizer_id:2, priority:3, duration_hours:4, participant_count:120, venue_preference:'CSE Block A', preferred_date: d1.toISOString().slice(0,10), status:'pending', scheduled_venue:null, scheduled_start:null, scheduled_end:null },
+    { id:5, name:'Sports Day', category:'Sports Event', description:'Inter-department sports meet', organizer_id:2, priority:2, duration_hours:8, participant_count:500, venue_preference:'Open Ground', preferred_date: d2.toISOString().slice(0,10), status:'completed', scheduled_venue:'Open Ground', scheduled_start: new Date(d2.getFullYear(),d2.getMonth(),d2.getDate(),8,0).toISOString(), scheduled_end: new Date(d2.getFullYear(),d2.getMonth(),d2.getDate(),16,0).toISOString() },
+  ];
+}
+
+// ══════════════════════════════════════════════════
+//  AUTH
+// ══════════════════════════════════════════════════
+function openModal(type){
+  seedDemoData();
+  document.getElementById('authModal').classList.remove('hidden');
+  document.getElementById('loginForm').style.display = type==='login' ? 'block' : 'none';
+  document.getElementById('registerForm').style.display = type==='register' ? 'block' : 'none';
+  document.getElementById('loginError').classList.remove('show');
+  document.getElementById('registerError').classList.remove('show');
+}
+function closeModal(){ document.getElementById('authModal').classList.add('hidden'); }
+function closeModalIfOverlay(e){ if(e.target===document.getElementById('authModal')) closeModal(); }
+
+function selectRole(role, el){
+  document.querySelectorAll('.role-pill').forEach(p=>p.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('regRole').value = role;
+  document.getElementById('adminCodeRow').classList.toggle('show', role==='admin');
+}
+
+function doLogin(){
+  const email = document.getElementById('loginEmail').value.trim();
+  const pw = document.getElementById('loginPassword').value;
+  const user = state.users.find(u=>u.email===email && u.password===pw);
+  if(!user){
+    document.getElementById('loginError').classList.add('show');
+    return;
+  }
+  setCurrentUser(user);
+  closeModal();
+}
+
+function doRegister(){
+  const name = document.getElementById('regName').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const pw = document.getElementById('regPassword').value;
+  const confirm = document.getElementById('regConfirm').value;
+  const role = document.getElementById('regRole').value;
+  const adminCode = document.getElementById('adminCode').value;
+  const errEl = document.getElementById('registerError');
+  errEl.classList.remove('show');
+
+  if(!name||!email||!pw){ errEl.textContent='Please fill all required fields.'; errEl.classList.add('show'); return; }
+  if(pw!==confirm){ errEl.textContent='Passwords do not match.'; errEl.classList.add('show'); return; }
+  if(pw.length<6){ errEl.textContent='Password must be at least 6 characters.'; errEl.classList.add('show'); return; }
+  if(state.users.find(u=>u.email===email)){ errEl.textContent='Email already registered.'; errEl.classList.add('show'); return; }
+  if(role==='admin' && adminCode!==ADMIN_CODE){ document.getElementById('adminCodeError').classList.add('show'); errEl.textContent='Invalid admin code.'; errEl.classList.add('show'); return; }
+
+  const user = { id: Date.now(), name, email, password:pw, role, created_at: new Date().toISOString() };
+  state.users.push(user);
+  setCurrentUser(user);
+  closeModal();
+}
+
+function setCurrentUser(user){
+  state.currentUser = user;
+  // Nav
+  document.getElementById('navActions').style.display='none';
+  document.getElementById('navUser').style.display='flex';
+  document.getElementById('navWelcome').textContent = `Hi, ${user.name.split(' ')[0]}`;
+  // Show dashboard
+  document.getElementById('landingPage').classList.remove('active');
+  document.getElementById('dashboardPage').classList.add('active');
+  // Sidebar
+  const av = document.getElementById('sidebarAvatar');
+  av.textContent = user.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  if(user.role==='admin') av.classList.add('admin-av');
+  document.getElementById('sidebarName').textContent = user.name;
+  document.getElementById('sidebarRole').textContent = user.role;
+  document.getElementById('adminSection').style.display = user.role==='admin' ? 'block' : 'none';
+  document.getElementById('organizerSection').style.display = (user.role==='organizer'||user.role==='admin') ? 'block' : 'none';
+
+  refreshAll();
+  initTimetable();
+}
+
+function logout(){
+  state.currentUser = null;
+  document.getElementById('navActions').style.display='flex';
+  document.getElementById('navUser').style.display='none';
+  document.getElementById('dashboardPage').classList.remove('active');
+  document.getElementById('landingPage').classList.add('active');
+}
+
+// ══════════════════════════════════════════════════
+//  PANEL SWITCHING
+// ══════════════════════════════════════════════════
+function switchPanel(id, el){
+  document.querySelectorAll('.dash-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  if(el) el.classList.add('active');
+  if(id==='timetable') renderTimetable();
+  if(id==='performances'){ renderPerformances(); renderScheduleTable(); }
+  if(id==='myEvents') renderMyEvents();
+  if(id==='pendingApprovals') renderPendingApprovals();
+  if(id==='allEvents') renderAllEvents();
+  if(id==='userManagement') renderUsers();
+  if(id==='runScheduler') updateValidatedCount();
+  if(id==='feedback') populateFeedbackSelect();
+  if(id==='certificates') populateCertSelect();
+  if(id==='mlPanel') renderCategoryChart();
+}
+
+// ══════════════════════════════════════════════════
+//  REFRESH ALL
+// ══════════════════════════════════════════════════
+function refreshAll(){
+  const u = state.currentUser;
+  const events = state.events;
+  const myEvents = u.role==='organizer' ? events.filter(e=>e.organizer_id===u.id) : events;
+  document.getElementById('statScheduled').textContent = events.filter(e=>e.status==='scheduled').length;
+  document.getElementById('statPending').textContent = events.filter(e=>e.status==='pending').length;
+  document.getElementById('statCompleted').textContent = events.filter(e=>e.status==='completed').length;
+  document.getElementById('overviewGreeting').textContent = `Welcome back, ${u.name.split(' ')[0]}`;
+  const pendingCnt = events.filter(e=>e.status==='pending').length;
+  document.getElementById('pendingBadge').textContent = pendingCnt;
+  // Overview table
+  const tbody = document.getElementById('overviewTable');
+  const recent = [...events].sort((a,b)=>b.id-a.id).slice(0,8);
+  if(!recent.length){ tbody.innerHTML='<tr><td colspan="5"><div class="empty-state"><div class="empty-icon">📅</div>No events yet.</div></td></tr>'; return; }
+  tbody.innerHTML = recent.map(e=>`
+    <tr>
+      <td><strong>${e.name}</strong></td>
+      <td><span style="color:var(--text2);font-size:13px;">${e.category}</span></td>
+      <td>${statusBadge(e.status)}</td>
+      <td>${e.scheduled_venue||'<span style="color:var(--text3)">TBD</span>'}</td>
+      <td>${e.scheduled_start ? fmtDT(e.scheduled_start) : '<span style="color:var(--text3)">Not scheduled</span>'}</td>
+    </tr>`).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  EVENT SUBMISSION
+// ══════════════════════════════════════════════════
+let currentPriority = 'high';
+function setPriority(p, el){
+  currentPriority = p;
+  document.querySelectorAll('.priority-btn').forEach(b=>b.className='priority-btn');
+  el.classList.add('active-'+p);
+  document.getElementById('evPriority').value = p;
+}
+
+function submitEvent(){
+  const name = document.getElementById('evName').value.trim();
+  const cat = document.getElementById('evCat').value;
+  const dur = parseFloat(document.getElementById('evDuration').value);
+  const participants = parseInt(document.getElementById('evParticipants').value)||50;
+  const date = document.getElementById('evDate').value;
+  const venue = document.getElementById('evVenue').value;
+  const priority = document.getElementById('evPriority').value;
+  const desc = document.getElementById('evDesc').value;
+  if(!name||!cat||!dur){ alert('Please fill in Event Name, Category and Duration.'); return; }
+  const u = state.currentUser;
+  const ev = {
+    id: Date.now(), name, category:cat, description:desc,
+    organizer_id: u.id, priority: {high:1,medium:2,low:3}[priority],
+    duration_hours:dur, participant_count:participants,
+    venue_preference:venue, preferred_date:date,
+    status:'pending', scheduled_venue:null, scheduled_start:null, scheduled_end:null
+  };
+  state.events.push(ev);
+  // Clear form
+  ['evName','evDuration','evParticipants','evDate','evDesc'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('evCat').value='';
+  document.getElementById('evVenue').value='';
+  const a = document.getElementById('submitAlert');
+  a.classList.add('show'); setTimeout(()=>a.classList.remove('show'),4000);
+  refreshAll();
+}
+
+// ══════════════════════════════════════════════════
+//  MY EVENTS
+// ══════════════════════════════════════════════════
+function renderMyEvents(){
+  const u = state.currentUser;
+  const myEvs = u.role==='admin' ? state.events : state.events.filter(e=>e.organizer_id===u.id);
+  const tbody = document.getElementById('myEventsTable');
+  if(!myEvs.length){ tbody.innerHTML='<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">📋</div>No events submitted yet.</div></td></tr>'; return; }
+  tbody.innerHTML = myEvs.map(e=>`
+    <tr>
+      <td><strong>${e.name}</strong></td>
+      <td>${e.category}</td>
+      <td>${priorityBadge(e.priority)}</td>
+      <td>${statusBadge(e.status)}</td>
+      <td>${e.scheduled_start ? fmtDT(e.scheduled_start) : '<span style="color:var(--text3)">—</span>'}</td>
+      <td>${e.scheduled_venue||'<span style="color:var(--text3)">TBD</span>'}</td>
+    </tr>`).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  ADMIN — APPROVALS
+// ══════════════════════════════════════════════════
+function renderPendingApprovals(){
+  const pending = state.events.filter(e=>e.status==='pending');
+  const tbody = document.getElementById('pendingTable');
+  if(!pending.length){ tbody.innerHTML='<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">⏳</div>No pending approvals.</div></td></tr>'; return; }
+  tbody.innerHTML = pending.map(e=>{
+    const org = state.users.find(u=>u.id===e.organizer_id);
+    return `<tr>
+      <td><strong>${e.name}</strong><br><span style="color:var(--text2);font-size:12px;">${e.description||''}</span></td>
+      <td>${org?org.name:'Unknown'}</td>
+      <td>${e.category}</td>
+      <td>${e.duration_hours}h</td>
+      <td>${e.participant_count}</td>
+      <td>${e.preferred_date||'—'}</td>
+      <td>${priorityBadge(e.priority)}</td>
+      <td style="white-space:nowrap;">
+        <button class="btn btn-approve btn-xs" onclick="approveEvent(${e.id})">✓ Approve</button>
+        <button class="btn btn-danger btn-xs" style="margin-left:4px;" onclick="rejectEvent(${e.id})">✕ Reject</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function approveEvent(id){
+  const ev = state.events.find(e=>e.id===id);
+  if(ev){ ev.status='validated'; }
+  showAlert('approvalAlert', `✓ "${ev.name}" approved and moved to validated.`, 'success');
+  renderPendingApprovals(); refreshAll();
+}
+function rejectEvent(id){
+  const ev = state.events.find(e=>e.id===id);
+  if(ev){ ev.status='rejected'; }
+  showAlert('approvalAlert', `Event "${ev.name}" has been rejected.`, 'error');
+  renderPendingApprovals(); refreshAll();
+}
+function showAlert(id, msg, type){
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.className = 'alert alert-'+type+' show';
+  setTimeout(()=>el.classList.remove('show'),4000);
+}
+
+// ══════════════════════════════════════════════════
+//  ADMIN — ALL EVENTS
+// ══════════════════════════════════════════════════
+let eventFilterStatus = 'all';
+function filterEvents(status, el){
+  eventFilterStatus = status;
+  renderAllEvents();
+}
+function renderAllEvents(){
+  let evs = state.events;
+  if(eventFilterStatus!=='all') evs = evs.filter(e=>e.status===eventFilterStatus);
+  const tbody = document.getElementById('allEventsTable');
+  if(!evs.length){ tbody.innerHTML='<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">📁</div>No events found.</div></td></tr>'; return; }
+  tbody.innerHTML = evs.map(e=>{
+    const org = state.users.find(u=>u.id===e.organizer_id);
+    return `<tr>
+      <td style="color:var(--text2);font-size:12px;">#${e.id}</td>
+      <td><strong>${e.name}</strong></td>
+      <td>${org?org.name:'—'}</td>
+      <td>${statusBadge(e.status)}</td>
+      <td>${e.scheduled_venue||'—'}</td>
+      <td>${e.scheduled_start?fmtDT(e.scheduled_start):'—'}</td>
+      <td>${e.scheduled_end?fmtDT(e.scheduled_end):'—'}</td>
+      <td>${e.participant_count}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  ADMIN — SCHEDULER
+// ══════════════════════════════════════════════════
+function updateValidatedCount(){
+  document.getElementById('validatedCount').textContent = state.events.filter(e=>e.status==='validated').length;
+}
+function runScheduler(){
+  const validated = state.events.filter(e=>e.status==='validated');
+  if(!validated.length){
+    showAlert('schedulerResult','No validated events to schedule. Please approve some events first.','error');
+    document.getElementById('schedulerResult').style.display='flex';
+    return;
+  }
+  // Simulate ML scheduling
+  const venues = {
+    'Hackathon':['CSE Block A','CSE Block B','Auditorium'],
+    'Cultural Event':['Auditorium','Open Ground'],
+    'Guest Lecture':['Seminar Hall','Conference Room'],
+    'Technical Workshop':['CSE Block A','CSE Block B','Seminar Hall'],
+    'Sports Event':['Open Ground'],
+    'Seminar':['Seminar Hall','Conference Room','Auditorium'],
+    'Conference':['Auditorium','Seminar Hall'],
+    'Other':['Seminar Hall']
+  };
+  const priorityHour = {1:9,2:11,3:14};
+  const scheduled = [];
+  validated.sort((a,b)=>a.priority-b.priority);
+  validated.forEach(ev=>{
+    const vList = venues[ev.category]||['Seminar Hall'];
+    const venue = vList[0];
+    const startH = priorityHour[ev.priority]||10;
+    const date = ev.preferred_date || new Date().toISOString().slice(0,10);
+    const start = new Date(date+'T'+String(startH).padStart(2,'0')+':00:00');
+    const end = new Date(start.getTime()+ev.duration_hours*3600000);
+    ev.scheduled_venue = venue;
+    ev.scheduled_start = start.toISOString();
+    ev.scheduled_end = end.toISOString();
+    ev.status = 'scheduled';
+    scheduled.push(ev.name);
+  });
+  document.getElementById('schedulerResult').style.display='flex';
+  showAlert('schedulerResult',`✓ Scheduler ran successfully. Scheduled ${scheduled.length} event(s): ${scheduled.join(', ')}`, 'success');
+  document.getElementById('schedulerResult').style.display='flex';
+  updateValidatedCount(); refreshAll();
+}
+
+// ══════════════════════════════════════════════════
+//  USER MANAGEMENT
+// ══════════════════════════════════════════════════
+function renderUsers(){
+  const tbody = document.getElementById('usersTable');
+  tbody.innerHTML = state.users.map(u=>`
+    <tr>
+      <td><div style="display:flex;align-items:center;gap:10px;">
+        <div style="width:32px;height:32px;border-radius:8px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;">${u.name.split(' ').map(w=>w[0]).join('').slice(0,2)}</div>
+        <strong>${u.name}</strong></div></td>
+      <td style="color:var(--text2);">${u.email}</td>
+      <td>${roleBadge(u.role)}</td>
+      <td style="color:var(--text2);font-size:13px;">${u.created_at?new Date(u.created_at).toLocaleDateString():'-'}</td>
+    </tr>`).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  TIMETABLE
+// ══════════════════════════════════════════════════
+const VENUES_LIST = ['Auditorium','Seminar Hall','CSE Block A','CSE Block B','Conference Room','Open Ground'];
+const HOURS = Array.from({length:13},(_,i)=>i+8); // 8–20
+
+function initTimetable(){
+  const today = new Date().toISOString().slice(0,10);
+  document.getElementById('ttDate').value = today;
+  renderTimetable();
+}
+
+function ttNav(dir){
+  const el = document.getElementById('ttDate');
+  const d = new Date(el.value);
+  d.setDate(d.getDate()+dir);
+  el.value = d.toISOString().slice(0,10);
+  renderTimetable();
+}
+
+function renderTimetable(){
+  const date = document.getElementById('ttDate').value;
+  const wrap = document.getElementById('timetableWrap');
+  const dayEvents = state.events.filter(e=>e.scheduled_start && e.scheduled_start.startsWith(date) && e.status!=='rejected');
+
+  let html = `<div class="tt-grid">
+    <div class="tt-header-row">
+      <div class="tt-time-col" style="padding:14px 10px;font-size:12px;color:var(--text3);font-weight:600;">TIME</div>
+      ${VENUES_LIST.map(v=>`<div class="tt-venue-header">${v}</div>`).join('')}
+    </div>
+    <div class="tt-body">`;
+
+  // Build grid rows (one per 30 min)
+  const slots = [];
+  for(let h=8;h<20;h++){
+    for(let m=0;m<60;m+=30) slots.push({h,m});
+  }
+  const colColors = [0,1,2,3,4,0];
+
+  // Track rendered events to avoid duplicates
+  const rendered = new Set();
+
+  html += slots.map(({h,m})=>`
+    <div class="tt-row">
+      <div class="tt-hour">${m===0?String(h).padStart(2,'0')+':00':''}</div>
+      ${VENUES_LIST.map((v,vi)=>{
+        // Find event starting in this slot for this venue
+        const ev = dayEvents.find(e=>{
+          if(rendered.has(e.id+'-'+v)) return false;
+          const s = new Date(e.scheduled_start);
+          return e.scheduled_venue===v && s.getHours()===h && (m===0?(s.getMinutes()<30):(s.getMinutes()>=30));
+        });
+        if(ev){
+          const s = new Date(ev.scheduled_start);
+          const end = new Date(ev.scheduled_end);
+          const durSlots = Math.ceil((end-s)/(30*60*1000));
+          const topPx = 0;
+          const heightPx = durSlots * 52;
+          rendered.add(ev.id+'-'+v);
+          return `<div class="tt-slot" style="position:relative;">
+            <div class="tt-event ev-color-${colColors[vi]}" style="top:${topPx}px;height:${Math.max(heightPx-8,30)}px;">
+              <div class="tt-event-name">${ev.name}</div>
+              <div class="tt-event-time">${fmtTime(ev.scheduled_start)}–${fmtTime(ev.scheduled_end)}</div>
+            </div>
+          </div>`;
+        }
+        return `<div class="tt-slot"></div>`;
+      }).join('')}
+    </div>`).join('');
+
+  html += '</div></div>';
+  if(!dayEvents.length){
+    wrap.innerHTML = `<div class="empty-state"><div class="empty-icon">🗓️</div>No events scheduled for ${date}.<br><span style="font-size:13px;color:var(--text3)">Try another date or run the scheduler.</span></div>`;
+    return;
+  }
+  wrap.innerHTML = html;
+}
+
+// ══════════════════════════════════════════════════
+//  PERFORMANCES
+// ══════════════════════════════════════════════════
+function renderPerformances(){
+  const evs = state.events.filter(e=>e.scheduled_start && e.status!=='rejected').sort((a,b)=>new Date(a.scheduled_start)-new Date(b.scheduled_start));
+  const grid = document.getElementById('perfGrid');
+  if(!evs.length){ grid.innerHTML='<div class="empty-state"><div class="empty-icon">🎭</div>No performances scheduled yet.</div>'; return; }
+  const colors = ['var(--accent)','var(--blue)','var(--purple)','var(--amber)','#a5b4fc'];
+  const now = new Date();
+  grid.innerHTML = evs.map((e,i)=>{
+    const start = new Date(e.scheduled_start);
+    const end = new Date(e.scheduled_end);
+    const total = (end-start)/60000;
+    const elapsed = Math.max(0,Math.min(total,(now-start)/60000));
+    const pct = Math.round((elapsed/total)*100);
+    const col = colors[i%colors.length];
+    const isLive = now>=start && now<=end;
+    const isDone = now>end;
+    return `<div class="perf-card">
+      <div class="perf-card-header">
+        <div>
+          <h4>${e.name}</h4>
+          ${isLive?'<span class="badge badge-scheduled">🔴 LIVE</span>':isDone?'<span class="badge badge-completed">Completed</span>':'<span class="badge badge-validated">Upcoming</span>'}
+        </div>
+        <span style="font-family:Syne;font-weight:800;font-size:1.4rem;color:${col}">${e.duration_hours}h</span>
+      </div>
+      <div class="perf-meta">
+        <div class="perf-meta-row"><span class="perf-meta-icon">📍</span>${e.scheduled_venue}</div>
+        <div class="perf-meta-row"><span class="perf-meta-icon">🕐</span>${fmtDT(e.scheduled_start)}</div>
+        <div class="perf-meta-row"><span class="perf-meta-icon">👥</span>${e.participant_count} participants</div>
+        <div class="perf-meta-row"><span class="perf-meta-icon">🏷️</span>${e.category}</div>
+      </div>
+      ${isLive?`<div class="time-bar"><div class="time-bar-fill" style="width:${pct}%;background:${col}"></div></div><p style="font-size:11px;color:var(--text2);margin-top:6px;">${pct}% elapsed</p>`:''}
+    </div>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  SCHEDULE TIMETABLE
+// ══════════════════════════════════════════════════
+let schedFilter = 'all';
+
+function filterSchedule(type, btn){
+  schedFilter = type;
+  document.querySelectorAll('.sched-filter-btn').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  renderScheduleTable();
+}
+
+function renderScheduleTable(){
+  const tbody = document.getElementById('schedTbody');
+  if(!tbody) return;
+
+  const now = new Date();
+  const colors = ['var(--accent)','var(--blue)','var(--purple)','var(--amber)','#a5b4fc'];
+  const catIcons = {
+    'Hackathon':'💻','Technical Workshop':'🔧','Cultural Event':'🎭',
+    'Guest Lecture':'🎤','Sports Event':'🏅','Seminar':'📚',
+    'Conference':'🏛️','Other':'📌'
+  };
+
+  const evs = state.events
+    .filter(e => e.scheduled_start && e.status !== 'rejected')
+    .sort((a,b) => new Date(a.scheduled_start) - new Date(b.scheduled_start));
+
+  const filtered = evs.filter(e => {
+    const start = new Date(e.scheduled_start);
+    const end   = new Date(e.scheduled_end);
+    const isLive = now >= start && now <= end;
+    const isDone = now > end;
+    if(schedFilter === 'live')      return isLive;
+    if(schedFilter === 'upcoming')  return !isLive && !isDone;
+    if(schedFilter === 'completed') return isDone;
+    return true;
+  });
+
+  if(!filtered.length){
+    tbody.innerHTML = `<tr><td colspan="6"><div class="sched-no-results"><div class="empty-icon">🗓️</div>${schedFilter === 'all' ? 'No performances scheduled yet. Run the scheduler to populate.' : 'No events match this filter.'}</div></td></tr>`;
+    return;
+  }
+
+  // Group by date
+  const byDate = {};
+  filtered.forEach(e => {
+    const dk = new Date(e.scheduled_start).toDateString();
+    if(!byDate[dk]) byDate[dk] = [];
+    byDate[dk].push(e);
+  });
+
+  let html = '';
+  Object.entries(byDate).forEach(([dateKey, dayEvs]) => {
+    const d = new Date(dateKey);
+    const dayLabel = d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    html += `<tr class="sched-day-label"><td colspan="6">${dayLabel}</td></tr>`;
+
+    dayEvs.forEach((e, i) => {
+      const start = new Date(e.scheduled_start);
+      const end   = new Date(e.scheduled_end);
+      const totalMin = (end - start) / 60000;
+      const elapsedMin = Math.max(0, Math.min(totalMin, (now - start) / 60000));
+      const pct = Math.round((elapsedMin / totalMin) * 100);
+      const isLive = now >= start && now <= end;
+      const isDone = now > end;
+      const col = colors[i % colors.length];
+      const icon = catIcons[e.category] || '📌';
+
+      const startStr = start.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+      const endStr   = end.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+
+      let statusCell = '';
+      if(isLive){
+        statusCell = `
+          <div><span class="badge badge-scheduled" style="margin-bottom:6px;">🔴 LIVE</span></div>
+          <div class="sched-progress">
+            <div class="sched-progress-fill" style="width:${pct}%;background:${col}"></div>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-top:3px;">${pct}% elapsed</div>`;
+      } else if(isDone){
+        statusCell = `<span class="badge badge-completed">✓ Completed</span>`;
+      } else {
+        statusCell = `<span class="badge badge-validated">⏳ Upcoming</span>`;
+      }
+
+      const rowClass = isLive ? 'sched-row-live' : isDone ? 'sched-row-done' : '';
+
+      html += `<tr class="${rowClass}">
+        <td>
+          <div class="sched-slot">
+            <div class="sched-time-start" style="color:${col}">${startStr}</div>
+            <div class="sched-time-end">→ ${endStr}</div>
+          </div>
+        </td>
+        <td>
+          <div class="sched-event-name">${e.name}</div>
+          <div class="sched-event-cat">${icon} ${e.category}</div>
+        </td>
+        <td style="color:var(--text2);font-size:13px;">
+          <span style="margin-right:4px;">📍</span>${e.scheduled_venue || '—'}
+        </td>
+        <td>
+          <span class="sched-dur" style="background:rgba(${col === 'var(--accent)' ? '0,229,160' : col === 'var(--blue)' ? '59,140,232' : col === 'var(--purple)' ? '167,139,250' : '245,158,11'},0.12);color:${col}">
+            ${e.duration_hours}h
+          </span>
+        </td>
+        <td>
+          <div class="sched-participants">
+            <span>👥</span> ${(e.participant_count||0).toLocaleString()}
+          </div>
+        </td>
+        <td>${statusCell}</td>
+      </tr>`;
+    });
+  });
+
+  tbody.innerHTML = html;
+}
+
+// ══════════════════════════════════════════════════
+//  ML PANEL
+// ══════════════════════════════════════════════════
+function renderCategoryChart(){
+  const cats = {};
+  state.events.forEach(e=>{ cats[e.category]=(cats[e.category]||0)+1; });
+  const entries = Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+  const max = Math.max(...entries.map(e=>e[1]),1);
+  const colors = ['var(--accent)','var(--blue)','var(--purple)','var(--amber)','#a5b4fc','var(--red)'];
+  const cont = document.getElementById('categoryChart');
+  if(!cont) return;
+  cont.innerHTML = entries.map(([cat,cnt],i)=>`
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;">
+      <span style="font-size:12px;color:var(--text2);font-weight:500;">${cnt}</span>
+      <div style="width:100%;border-radius:4px 4px 0 0;background:${colors[i%colors.length]};height:${Math.round((cnt/max)*160)}px;min-height:8px;"></div>
+      <span style="font-size:10px;color:var(--text3);text-align:center;writing-mode:vertical-rl;transform:rotate(180deg);max-height:70px;overflow:hidden;">${cat.split(' ')[0]}</span>
+    </div>`).join('');
+}
+
+function retrainML(){
+  showAlert('retrainAlert','✓ ML model retrained successfully using 0 feedback records. Minimum 10 required for real training.','info');
+  document.getElementById('retrainAlert').style.display='flex';
+}
+
+// ══════════════════════════════════════════════════
+//  FEEDBACK
+// ══════════════════════════════════════════════════
+function populateFeedbackSelect(){
+  const sel = document.getElementById('feedbackEvent');
+  const evs = state.events.filter(e=>e.status==='completed'||e.status==='scheduled');
+  sel.innerHTML = '<option value="">Choose a completed event...</option>' +
+    evs.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+}
+function setStar(type, val){
+  state.stars[type] = val;
+  const ids = {overall:'starsOverall',timing:'starsTiming',venue:'starsVenue'};
+  document.querySelectorAll('#'+ids[type]+' .star').forEach((s,i)=>s.classList.toggle('active',i<val));
+}
+function submitFeedback(){
+  const evId = document.getElementById('feedbackEvent').value;
+  const comments = document.getElementById('feedbackComments').value;
+  if(!evId){ alert('Please select an event.'); return; }
+  state.feedbacks.push({ event_id:evId, rating:state.stars.overall, timing_score:state.stars.timing, venue_score:state.stars.venue, comments });
+  ['overall','timing','venue'].forEach(t=>{ state.stars[t]=0; setStar(t,0); });
+  document.getElementById('feedbackComments').value='';
+  document.getElementById('feedbackEvent').value='';
+  showAlert('feedbackAlert','✓ Feedback submitted! Thank you for helping improve scheduling.','success');
+  document.getElementById('feedbackAlert').style.display='flex';
+}
+
+// ══════════════════════════════════════════════════
+//  CERTIFICATES
+// ══════════════════════════════════════════════════
+function populateCertSelect(){
+  const sel = document.getElementById('certEvent');
+  const evs = state.events.filter(e=>e.status==='completed'||e.status==='scheduled');
+  sel.innerHTML = '<option value="">Choose event...</option>' +
+    evs.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+}
+function generateCert(){
+  const evId = document.getElementById('certEvent').value;
+  const name = document.getElementById('certName').value.trim();
+  const guide = document.getElementById('certGuide').value.trim();
+  if(!evId||!name){ alert('Please select an event and enter participant name.'); return; }
+  const ev = state.events.find(e=>e.id==evId);
+  const certId = 'CERT-'+Math.random().toString(36).slice(2,9).toUpperCase();
+  const preview = document.getElementById('certPreview');
+  preview.style.display='block';
+  preview.innerHTML = `
+    <div style="background:#06090f;border:2px solid var(--accent);border-radius:12px;padding:32px;text-align:center;position:relative;overflow:hidden;">
+      <div style="position:absolute;inset:8px;border:1px solid rgba(0,229,160,0.3);border-radius:8px;pointer-events:none;"></div>
+      <div style="color:var(--text2);font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;">Engineering College · Department of CSE(DS)</div>
+      <div style="font-family:Syne;font-size:1.5rem;font-weight:800;color:var(--accent);margin-bottom:16px;">Certificate of Participation</div>
+      <div style="color:var(--text2);font-size:14px;">This is to certify that</div>
+      <div style="font-family:Syne;font-size:1.6rem;font-weight:800;color:var(--text);margin:8px 0;">${name}</div>
+      <div style="color:var(--text2);font-size:14px;">has successfully participated in</div>
+      <div style="font-family:Syne;font-size:1.1rem;font-weight:700;color:var(--accent);margin:6px 0;">${ev.name}</div>
+      <div style="color:var(--text3);font-size:13px;">${ev.scheduled_start?'held on '+new Date(ev.scheduled_start).toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}):''}</div>
+      <hr style="border:none;border-top:1px solid rgba(0,229,160,0.2);margin:20px 0;"/>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);">
+        <span>Verified by: ${guide||'Mr. Shaik Nagur Vali'}</span>
+        <span>Cert ID: ${certId}</span>
+        <span>Powered by OptiSched</span>
+      </div>
+    </div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%;justify-content:center;" onclick="printCert()">🖨️ Print / Save as PDF</button>`;
+  showAlert('certAlert','✓ Certificate generated! Use Print to save as PDF.','success');
+  document.getElementById('certAlert').style.display='flex';
+}
+function printCert(){
+  window.print();
+}
+
+// ══════════════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════════════
+function statusBadge(s){
+  return `<span class="badge badge-${s}">${s.charAt(0).toUpperCase()+s.slice(1)}</span>`;
+}
+function priorityBadge(p){
+  const map={1:'high',2:'medium',3:'low'};
+  const lbl={1:'High',2:'Medium',3:'Low'};
+  const k=map[p]||'medium';
+  return `<span class="badge badge-${k}">${lbl[p]||'Medium'}</span>`;
+}
+function roleBadge(r){
+  return `<span class="badge badge-${r}">${r.charAt(0).toUpperCase()+r.slice(1)}</span>`;
+}
+function fmtDT(iso){
+  if(!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+}
+function fmtTime(iso){
+  if(!iso) return '';
+  return new Date(iso).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+}
+
+// Init date input
+window.addEventListener('load',()=>{
+  document.getElementById('ttDate').value = new Date().toISOString().slice(0,10);
+  seedDemoData();
+});
+</script>
+</body>
+</html>
